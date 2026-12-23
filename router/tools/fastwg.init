@@ -5,7 +5,7 @@
 # system, so doing nothing here means stock.
 #
 # "pending" is on flash from just before FastWG is loaded until it has run for
-# 10 minutes. Found at boot, it means that the last run ended early (a crash or
+# 5 minutes. Found at boot, it means that the last run ended early (a crash or
 # the power cut, this router cannot tell): this boot stays on stock and the next
 # one tries again. After 3 of those in a row FastWG stays off until "enable".
 
@@ -16,7 +16,7 @@ EXTRA_HELP="	status	What runs now and what the next boot will do
 
 D=/etc/fastwg
 STOCK=/lib/modules/$(uname -r)/wireguard.ko
-HEALTHY_AFTER=600
+HEALTHY_AFTER=300
 
 say() { logger -t fastwg "$*"; echo "fastwg: $*"; }
 strikes() { cat $D/strikes 2>/dev/null || echo 0; }
@@ -26,7 +26,7 @@ start() {
 
 	if [ -e $D/pending ]; then
 		n=$(($(strikes) + 1)); echo $n > $D/strikes; rm -f $D/pending; sync
-		say "the last run ended within 10 minutes ($n in a row), staying on stock for this boot"
+		say "the last run ended within 5 minutes ($n in a row), staying on stock for this boot"
 		return 0
 	fi
 	[ "$(strikes)" -lt 3 ] || { say "off after 3 failures, staying on stock"; return 0; }
@@ -61,7 +61,7 @@ healthy() {
 	if dmesg | grep -qE "Oops|BUG:|WARNING: CPU|Call trace"; then
 		say "kernel warnings since boot, this run counts as a failure"; return 1
 	fi
-	rm -f $D/pending $D/strikes; sync; say "ran for 10 minutes, kept"
+	rm -f $D/pending $D/strikes; sync; say "ran for 5 minutes, kept"
 }
 
 reset() { rm -f $D/pending $D/strikes; sync; }
@@ -69,7 +69,7 @@ reset() { rm -f $D/pending $D/strikes; sync; }
 status() {
 	[ -e /tmp/fastwg.on ] && echo "now: FastWG" || echo "now: stock"
 	if ! enabled; then echo "next boot: stock (disabled)"
-	elif [ -e $D/pending ]; then echo "next boot: stock if it happens now (has not run for 10 minutes yet)"
+	elif [ -e $D/pending ]; then echo "next boot: stock if it happens now (has not run for 5 minutes yet)"
 	elif [ "$(strikes)" -ge 3 ]; then echo "next boot: stock (3 failures, see: /etc/init.d/fastwg reset)"
 	else echo "next boot: FastWG if the firmware is unchanged"; fi
 	echo "failures in a row: $(strikes)"

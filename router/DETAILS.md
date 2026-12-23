@@ -75,7 +75,7 @@ tools/install.sh --remove                      # then reboot
 The stock module file is never replaced. The router always loads it first, and
 `tools/fastwg.init` swaps it just before the network starts. It stays on stock:
 
-- for one boot, if the previous run ended within 10 minutes, whether by a crash
+- for one boot, if the previous run ended within 5 minutes, whether by a crash
   or by unplugging the router, which this hardware cannot tell apart;
 - for good, after three such runs in a row (`/etc/init.d/fastwg reset` clears it);
 - if the kernel, the stock module or FastWG's own file changed, as after a

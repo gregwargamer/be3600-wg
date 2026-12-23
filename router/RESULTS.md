@@ -135,7 +135,7 @@ than the old one, so it is not used there.
 | Test | Result |
 |---|---|
 | Normal reboot | FastWG loaded before the network, SSH back after 62 s |
-| Real kernel panic in the first 10 minutes | rebooted by itself onto stock, SSH back after 79 s |
+| Real kernel panic in the first 10 minutes (the limit was 10 minutes then, 5 now) | rebooted by itself onto stock, SSH back after 79 s |
 | Power lead pulled by accident, about 10 minutes after start | came back by itself on FastWG |
 | Third early end in a row | stays on stock |
 | Other kernel version, damaged module file | stays on stock |

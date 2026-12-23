@@ -94,7 +94,7 @@ router/tools/install.sh be3600-build/wireguard.ko outer_dev=eth0   # then reboot
 router/tools/install.sh --remove                                   # to undo, then reboot
 ```
 
-The original module file is never replaced. If the router stops within 10 minutes of starting, by a crash **or just by being unplugged**, the next boot uses the original module once. Check with `/etc/init.d/fastwg status` on the router.
+The original module file is never replaced. If the router stops within 5 minutes of starting, by a crash **or just by being unplugged**, the next boot uses the original module once. Check with `/etc/init.d/fastwg status` on the router.
 
 Two things to know:
 
