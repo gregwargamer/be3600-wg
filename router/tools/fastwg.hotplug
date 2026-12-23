@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Runs after the firmware's 99-wireguard-irq. That script steers received packets
+# to other CPUs as soon as a wg* interface exists, which suits the stock module
+# but works against FastWG's own distribution: 493 instead of 817-957 Mbit/s down.
+[ "$ACTION" = ifup ] && [ -e /tmp/fastwg.on ] || exit 0
+for q in /sys/class/net/eth0/queues/rx-*/rps_cpus /sys/class/net/eth1/queues/rx-*/rps_cpus /sys/class/net/wg*/queues/rx-*/rps_cpus; do
+	[ -e "$q" ] && echo 0 > "$q"
+done

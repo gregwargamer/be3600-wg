@@ -1,0 +1,76 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0
+# Swaps the stock WireGuard module for FastWG at boot, before the network starts.
+# The stock module file is never touched and is always loaded first by the
+# system, so doing nothing here means stock.
+#
+# "pending" is on flash from just before FastWG is loaded until it has run for
+# 10 minutes. Found at boot, it means that the last run ended early (a crash or
+# the power cut, this router cannot tell): this boot stays on stock and the next
+# one tries again. After 3 of those in a row FastWG stays off until "enable".
+
+START=19
+EXTRA_COMMANDS="status healthy reset"
+EXTRA_HELP="	status	What runs now and what the next boot will do
+	reset	Forget earlier failures"
+
+D=/etc/fastwg
+STOCK=/lib/modules/$(uname -r)/wireguard.ko
+HEALTHY_AFTER=600
+
+say() { logger -t fastwg "$*"; echo "fastwg: $*"; }
+strikes() { cat $D/strikes 2>/dev/null || echo 0; }
+
+start() {
+	local n i=0
+
+	if [ -e $D/pending ]; then
+		n=$(($(strikes) + 1)); echo $n > $D/strikes; rm -f $D/pending; sync
+		say "the last run ended within 10 minutes ($n in a row), staying on stock for this boot"
+		return 0
+	fi
+	[ "$(strikes)" -lt 3 ] || { say "off after 3 failures, staying on stock"; return 0; }
+
+	# Built for exactly one kernel, which does not check compatibility itself.
+	[ "$(uname -rv)" = "$(cat $D/kernel)" ] && (cd / && sha256sum -c $D/sums >/dev/null 2>&1) || {
+		say "the firmware or a file changed, staying on stock"; return 0; }
+	[ -z "$(ip -o link show type wireguard)" ] || { say "WireGuard interfaces exist, not switching"; return 1; }
+
+	: > $D/pending; sync
+	rmmod wireguard 2>/dev/null
+	rm -f /tmp/fastwg.rc
+	( insmod $D/wireguard.ko $(cat $D/params 2>/dev/null) >/dev/null 2>&1; echo $? > /tmp/fastwg.rc ) </dev/null >/dev/null 2>&1 &
+	while [ ! -s /tmp/fastwg.rc ]; do
+		i=$((i + 1)); [ $i -le 10 ] || { say "loading hangs, rebooting to stock"; sync; reboot -f; }
+		sleep 1
+	done
+	if [ "$(cat /tmp/fastwg.rc)" != 0 ]; then
+		insmod "$STOCK"; echo $(($(strikes) + 1)) > $D/strikes; rm -f $D/pending; sync
+		say "FastWG did not load, back on stock"; return 0
+	fi
+	: > /tmp/fastwg.on
+	start-stop-daemon -S -b -m -p /tmp/fastwg.pid -x /bin/sh -- -c "sleep $HEALTHY_AFTER; /etc/init.d/fastwg healthy"
+	say "loaded"
+}
+
+# Only affects the next boot: tunnels that are up keep their module.
+stop() { :; }
+
+healthy() {
+	[ -e /tmp/fastwg.on ] || return 1
+	if dmesg | grep -qE "Oops|BUG:|WARNING: CPU|Call trace"; then
+		say "kernel warnings since boot, this run counts as a failure"; return 1
+	fi
+	rm -f $D/pending $D/strikes; sync; say "ran for 10 minutes, kept"
+}
+
+reset() { rm -f $D/pending $D/strikes; sync; }
+
+status() {
+	[ -e /tmp/fastwg.on ] && echo "now: FastWG" || echo "now: stock"
+	if ! enabled; then echo "next boot: stock (disabled)"
+	elif [ -e $D/pending ]; then echo "next boot: stock if it happens now (has not run for 10 minutes yet)"
+	elif [ "$(strikes)" -ge 3 ]; then echo "next boot: stock (3 failures, see: /etc/init.d/fastwg reset)"
+	else echo "next boot: FastWG if the firmware is unchanged"; fi
+	echo "failures in a row: $(strikes)"
+}

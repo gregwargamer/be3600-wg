@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Optional: applies the tune.sh settings by itself, each time an interface comes up.
+# Copy to /etc/hotplug.d/iface/99-zzz-fastwg-tune on the router. Does nothing on
+# the original module. The table is rebuilt every time because a flowtable forgets
+# a tunnel that was deleted and Linux 5.4 cannot add one later.
+[ "$ACTION" = ifup ] && [ -e /tmp/fastwg.on ] || exit 0
+wgs=$(ip -o link show type wireguard up | awk -F': ' '{print $2}')
+nft delete table inet fastwg_ft 2>/dev/null
+[ -n "$wgs" ] || { ethtool -K eth0 gro on; exit 0; }
+devs=$(for w in $wgs; do printf '"%s", ' "$w"; done)
+nft -f - <<N && ethtool -K eth0 gro off && logger -t fastwg "tune: on for" $wgs
+table inet fastwg_ft {
+	flowtable ft { hook ingress priority 0; devices = { ${devs}br-lan }; }
+	chain offl {
+		type filter hook forward priority 10; policy accept;
+		meta l4proto { tcp, udp } oifname { ${devs%, } } ct packets > 40 flow add @ft
+		meta l4proto { tcp, udp } iifname { ${devs%, } } ct packets > 40 flow add @ft
+	}
+}
+N

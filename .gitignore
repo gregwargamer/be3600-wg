@@ -1,0 +1,6 @@
+*.ko
+*.o
+build/
+recon-router.txt
+wireguard-linux-compat/
+be3600-build/

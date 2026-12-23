@@ -1,0 +1,4 @@
+*.patch -text
+*.sh text eol=lf
+*.init text eol=lf
+*.hotplug text eol=lf
